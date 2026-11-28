@@ -1451,7 +1451,7 @@ impl App {
                     ui.horizontal_wrapped(|ui| {
                         if ui.button("Apply profile now").clicked() {
                             let p = self.p.clone();
-                            if let Some(f) = self.dev(|kb| profile::sync(&p, kb)) {
+                            if let Some(f) = self.dev(|kb| profile::sync(&p, kb, true)) {
                                 self.toast(if f.is_empty() { "Keyboard already matched your profile".into() }
                                            else { format!("Restored {}", f.join(", ")) }, false);
                             }

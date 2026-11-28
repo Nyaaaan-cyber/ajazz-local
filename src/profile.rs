@@ -138,18 +138,25 @@ pub fn diff(p: &Profile, kb: &Keyboard) -> Result<Vec<&'static str>> {
     Ok(d)
 }
 
-/// Rewrite every section that differs; lighting is always re-sent (its colour can't be read back).
-/// Returns the sections that had actually drifted from the profile.
-pub fn sync(p: &Profile, kb: &Keyboard) -> Result<Vec<&'static str>> {
+/// Push the profile to the keyboard. Returns the sections that had actually drifted from the profile.
+///
+/// With `force`, every section is rewritten even if it reads back identical. Firmware 1.31 keeps the
+/// stored configuration across a power cycle (it reads back fine) but doesn't *use* it again until it
+/// has been written, so after a reconnect everything must be re-sent to become active.
+/// Without `force`, only drifted sections are written (lighting is always re-sent: its colour can't
+/// be read back).
+pub fn sync(p: &Profile, kb: &Keyboard, force: bool) -> Result<Vec<&'static str>> {
     let drifted = diff(p, kb)?;
-    for name in &drifted {
-        match *name {
-            "settings" => kb.set_settings(p.settings.as_ref().unwrap())?,
-            "custom_led" => kb.set_custom_led(p.custom_led.as_ref().unwrap())?,
-            "performance" => kb.set_rt(p.performance.as_ref().unwrap())?,
-            "keymap" => kb.set_keymap(p.keymap.as_ref().unwrap())?,
-            "macros" => kb.set_macros(p.macros.as_ref().unwrap())?,
-            "dks" => kb.set_dks(p.dks.as_ref().unwrap())?,
+    let all = ["settings", "performance", "keymap", "macros", "dks", "custom_led"];
+    let to_write: Vec<&str> = if force { all.to_vec() } else { drifted.clone() };
+    for name in to_write {
+        match name {
+            "settings" => if let Some(s) = &p.settings { kb.set_settings(s)? },
+            "custom_led" => if let Some(c) = &p.custom_led { kb.set_custom_led(c)? },
+            "performance" => if let Some(t) = &p.performance { kb.set_rt(t)? },
+            "keymap" => if let Some(k) = &p.keymap { kb.set_keymap(k)? },
+            "macros" => if let Some(m) = &p.macros { kb.set_macros(m)? },
+            "dks" => if let Some(d) = &p.dks { kb.set_dks(d)? },
             _ => {}
         }
     }

@@ -22,7 +22,7 @@ fn main() {
     } else if arg("--apply").is_some() {
         let res = profile::load()
             .ok_or_else(|| "no saved profile yet".to_string())
-            .and_then(|p| system::with_keyboard(|kb| profile::sync(&p, kb)));
+            .and_then(|p| system::with_keyboard(|kb| profile::sync(&p, kb, true)));
         match res {
             Ok(f) if f.is_empty() => profile::log("apply: already matched profile"),
             Ok(f) => profile::log(&format!("apply: restored {}", f.join(", "))),
@@ -50,7 +50,7 @@ fn main() {
             }
         };
         profile::save(&p).unwrap();
-        match system::with_keyboard(|kb| profile::sync(&p, kb)) {
+        match system::with_keyboard(|kb| profile::sync(&p, kb, true)) {
             Ok(f) => profile::log(&format!("import: applied ({} drifted)", f.join(", "))),
             Err(e) => {
                 profile::log(&format!("import apply failed: {e}"));

@@ -103,12 +103,30 @@ fn check(apply_anyway: bool) {
         let was = PRESENT.swap(now, Ordering::SeqCst);
         if now && (!was || apply_anyway) {
             if let Some(p) = profile::load() {
+                // After a plug-in the keyboard boots and calibrates its sensors; don't push a burst of writes
+                // at it until it answers a tiny device-info request (retried gently for up to ~20 s).
+                if !apply_anyway {
+                    thread::sleep(Duration::from_secs(2));
+                    let ready = (0..20).any(|i| {
+                        if i > 0 {
+                            thread::sleep(Duration::from_secs(1));
+                        }
+                        system::with_keyboard(|_kb| Ok(())).is_ok()
+                    });
+                    if !ready {
+                        profile::log("keyboard connected but not answering yet; will retry");
+                        PRESENT.store(false, Ordering::SeqCst); // the 60 s safety timer tries again
+                        BUSY.store(false, Ordering::SeqCst);
+                        return;
+                    }
+                }
+                let mut ok = false;
                 for attempt in 1..=3 {
-                    match system::with_keyboard(|kb| profile::sync(&p, kb)) {
+                    match system::with_keyboard(|kb| profile::sync(&p, kb, true)) {
                         Ok(fixed) => {
                             let what = if apply_anyway { "apply" } else { "keyboard connected" };
                             if fixed.is_empty() {
-                                profile::log(&format!("{what}: already matched profile"));
+                                profile::log(&format!("{what}: profile re-applied (nothing had drifted)"));
                                 if apply_anyway {
                                     notify("Ajazz Local", "Keyboard already matches your profile.");
                                 }
@@ -116,6 +134,7 @@ fn check(apply_anyway: bool) {
                                 profile::log(&format!("{what}: restored {}", fixed.join(", ")));
                                 notify("Settings restored", &format!("Put back your {}.", fixed.join(", ")));
                             }
+                            ok = true;
                             break;
                         }
                         Err(e) => {
@@ -123,6 +142,9 @@ fn check(apply_anyway: bool) {
                             thread::sleep(Duration::from_secs(3));
                         }
                     }
+                }
+                if !ok {
+                    PRESENT.store(false, Ordering::SeqCst); // retry on the next safety-timer tick
                 }
             }
         } else if was && !now {
