@@ -1,0 +1,10 @@
+# build output
+/target/
+*.exe
+*.pdb
+
+# personal keyboard data (profiles, backups, dumps)
+backup-*.json
+profile*.json
+dump*.json
+*.log
